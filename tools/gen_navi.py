@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Generates apps/kurdbimmer_themes/hud/layouts/navi.json (the Navi theme), after a concept cluster (14.jpg): the map on the left (BMW's Waze map in a rounded window
+while "Show Waze map inside the theme" is on; else the music that is playing, with a square for the song's picture, title, artist and a progress bar), a big thin
+speed in the middle inside a red arc that fills with the speed, and two cards on the right: the fuel (a ring, the percentage and the range) and the trip (average
+speed and distance, where the concept shows the consumption: the car does not send that). The concept's header icons (alarm, car, music, leaf) are left out. Edit this
+and regenerate."""
+import json, os, sys
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+OUT = os.path.join(ROOT, 'apps', 'kurdbimmer_themes', 'hud', 'layouts', 'navi.json')
+STRIP = os.path.join(ROOT, 'apps', 'kurdbimmer_themes', 'hud', 'layouts', 'night.json')
+FONT_DIR = os.path.join(ROOT, 'apps', 'kurdbimmer_themes', 'hud', 'fonts')
+
+
+def cell(font): return json.load(open(os.path.join(FONT_DIR, font + '.json')))['cellHeight']
+
+
+def text(i, x, y, w, font, t, color, align='left', **kw):
+    h = cell(font)
+    x0 = x - w / 2 if align == 'center' else (x - w if align == 'right' else x)
+    d = {'id': i, 'type': 'text', 'z': 5, 'x': round(x0), 'y': round(y - h / 2), 'w': w, 'h': h, 'text': t, 'font': font, 'color': color, 'align': align}
+    d.update(kw)
+    return d
+
+
+WHITE = [244, 246, 250, 255]
+DIM = [138, 142, 150, 255]
+ORANGE = [255, 168, 40, 255]
+NOMAP = {'toggle': '!mapUp'}
+MAP = [416, 120, 500, 480]                          # BMW's map window: it can only start at x 416
+W = [{'id': 'bg', 'type': 'fill', 'class': 'content', 'z': 0, 'x': 0, 'y': 0, 'w': 1920, 'h': 660, 'color': 'bg',
+      'hole': MAP, 'holeWhen': 'mapUp', 'holeInset': 0, 'holeRadius': 30}]
+# ---- the music panel (shown while the map is not): the picture's square, the title, the artist, the progress
+MX, MY, MW, MH = 120, 150, 450, 450              # the music card, well left of the speed; BMW's map window itself can only start at x 416
+ART = 160
+W.append({'id': 'music_card', 'type': 'musiccard', 'class': 'content', 'z': 2, 'x': MX - 30, 'y': MY - 30, 'w': MW + 60, 'h': MH + 60, 'conn': 1, 'toggle': '!mapUp',
+          'card': {'rect': [MX, MY, MW, MH], 'radius': 34, 'art': [MX + (MW - ART) // 2, MY + 40, ART], 'bar': [MX + 50, MX + MW - 50, MY + 362]}})
+W.append({'id': 'art_note', 'type': 'icon', 'icon': 'note', 'z': 5, 'x': MX + MW // 2 - 46, 'y': MY + 40 + ART // 2 - 46, 'w': 92, 'h': 92, 'color': [255, 255, 255, 235], **NOMAP})
+W.append(text('title', MX + MW / 2, MY + 248, MW - 60, 'bd_title', '{{mediaTitle}}', WHITE, 'center', showWhen='media', ellipsis=True, **NOMAP))
+W.append(text('artist', MX + MW / 2, MY + 290, MW - 60, 'bd_sub', '{{mediaArtist}}', DIM, 'center', showWhen='media', ellipsis=True, **NOMAP))
+W.append(text('nomusic', MX + MW / 2, MY + 268, MW - 60, 'bd_sub', 'No music playing', DIM, 'center', showWhen='!media', **NOMAP))
+W.append(text('t_now', MX + 50, MY + 400, 100, 'bd_sub', '{{mediaElapsed}}', DIM, 'left', **NOMAP))
+W.append(text('t_left', MX + MW - 50, MY + 400, 100, 'bd_sub', '{{mediaLeft}}', DIM, 'right', **NOMAP))
+# ---- the speed: a red arc on the left that fills with it, the big number, the unit above
+CX, CY, R = 910, 330, 268                 # the speed number (at CX + 50) sits on the screen's middle, x 960
+AS = 2 * (R + 12)
+SPEED_MAX = {'metric': 240, 'us': 150}
+# the speed arc: a red wedge fading inwards with a glowing head, ticks outside and a thin white line (shaders.js SPEEDARC)
+SZ = 2 * (R + 50)
+W.append({'id': 'speed_arc', 'type': 'speedarc', 'class': 'content', 'z': 2, 'x': CX - SZ // 2, 'y': CY - SZ // 2, 'w': SZ, 'h': SZ, 'conn': 2, 'signal': 'speed', 'min': 0,
+          'max': {'metric': 240, 'us': 150}, 'glide': 0.18, 'arc': {'center': [CX, CY], 'radius': R, 'depth': 56, 'start': 205, 'sweep': 170, 'ticks': 12}})
+W.append(text('unit', CX + 50, CY - 80, 160, 'bd_sub', '{{u:speedLc}}', DIM, 'center'))
+W.append(text('speed', CX + 50, CY + 20, 440, 'nv_speed', '{{speed}}', WHITE, 'center'))
+# ---- the right cards: fuel and trip
+RX, RW = 1424, 430
+W.append(text('fuel_h', RX, 146, 200, 'bd_title', 'Fuel', WHITE, 'left'))
+W.append(text('trip_h', RX, 372, 240, 'bd_title', 'Tyre pressure', WHITE, 'left'))
+W.append({'id': 'cards', 'type': 'boxes', 'class': 'content', 'z': 1, 'x': 0, 'y': 0, 'w': 1920, 'h': 660, 'color': 'bg', 'conn': 1,
+          'boxes': [{'id': 'fuel_b', 'x': RX, 'y': 190, 'w': RW, 'h': 120, 'head': 0, 'radius': 22, 'border': 0},
+                    {'id': 'trip_b', 'x': RX, 'y': 404, 'w': RW, 'h': 120, 'head': 0, 'radius': 22, 'border': 0}]})
+W.append({'id': 'fuel_ring', 'type': 'arc', 'class': 'content', 'z': 3, 'x': RX + 20, 'y': 200, 'w': 100, 'h': 100, 'conn': 2, 'signal': 'fuel', 'min': 0, 'max': 1,
+          'width': 6, 'color': ORANGE, 'trackColor': [44, 44, 46, 255], 'start': 20, 'sweep': 320})
+W.append({'id': 'pump', 'type': 'icon', 'icon': 'fuel', 'z': 5, 'x': RX + 48, 'y': 228, 'w': 44, 'h': 44, 'color': WHITE})
+W.append(text('fuel_pct', RX + 140, 236, 120, 'bd_num', '{{fuelPct}}', ORANGE, 'left'))
+W.append(text('fuel_pct_u', RX + 205, 242, 40, 'bd_lab', '%', ORANGE, 'left'))
+W.append(text('fuel_km', RX + 140, 284, 120, 'bd_num', '{{range}}', WHITE, 'left'))
+W.append(text('fuel_km_u', RX + 235, 290, 60, 'bd_sub', '{{u:distLc}}', DIM, 'left'))
+# a small car seen from above in the middle of the card, the four pressures at its corners
+W.append({'id': 'tp_car', 'type': 'icon', 'icon': 'cartop', 'z': 5, 'x': RX + RW // 2 - 48, 'y': 412, 'w': 96, 'h': 104, 'color': [150, 154, 162, 255]})
+for i, (lab, side, y) in enumerate((('FL', 0, 432), ('FR', 1, 432), ('RL', 0, 496), ('RR', 1, 496))):
+    if side == 0:
+        W.append(text('tp_v%d' % i, RX + 108, y, 100, 'bd_num', '{{tyreP:%s}}' % lab, WHITE, 'right'))
+        W.append(text('tp_u%d' % i, RX + 114, y + 6, 50, 'bd_sub', '{{u:pressure}}', DIM, 'left'))
+    else:
+        W.append(text('tp_v%d' % i, RX + RW - 100, y, 100, 'bd_num', '{{tyreP:%s}}' % lab, WHITE, 'right'))
+        W.append(text('tp_u%d' % i, RX + RW - 94, y + 6, 50, 'bd_sub', '{{u:pressure}}', DIM, 'left'))
+for i, (dy, dh, dw) in enumerate(((280, 26, 12), (328, 10, 8), (358, 10, 8), (388, 10, 8))):
+    W.append({'id': 'dot%d' % i, 'type': 'fill', 'class': 'content', 'z': 3, 'x': 1880 - dw // 2, 'y': dy, 'w': dw, 'h': dh, 'color': [200, 202, 206, 255] if i == 0 else [90, 92, 96, 255], 'conn': 1})
+for w in json.load(open(STRIP))['widgets']:
+    if str(w['id']).startswith('strip_'):
+        W.append(w)
+
+LAY = {'schemaVersion': 2, 'name': 'Navi', 'theme': 'navi', 'packWaste': 1.5,
+       '_about': "Navi cluster, generated by tools/gen_navi.py (edit that and regenerate), after a concept cluster (14.jpg): the Waze map on the left in a rounded window while 'Show Waze map inside the theme' is on, else the music playing (a square for the picture, title, artist, progress); a big thin speed in a red arc that fills with it; a fuel card (ring, percentage, range) and a tyre-pressure card (four corners) on the right. Black covers BMW's gauges. Widget reference: shared/hud.js header.",
+       'widgets': W}
+with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
+    json.dump(LAY, f, indent=2, ensure_ascii=False)
+    f.write('\n')
+print('navi.json:', len(W), 'widgets')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import badge_spot; badge_spot.apply(OUT)
